@@ -153,6 +153,12 @@ if st.session_state['display_dash']:
         # st.write(selected_record)
         # st.write(selected_record.loc[:, (selected_record != 0).all()])
         col1, col2 = st.columns([0.5, 0.5])
+        
+        with col2:
+            selected_record['FILM_POSITION'] = int((st.session_state['lowest_allowed_position'] + st.session_state['highest_allowed_position'])/2)
+            selected_record['FILM_RATING_SCALED'] = valid_df['FILM_RATING_SCALED'].mean()
+            display_film_grid(selected_record)
+
         with col1:
             try:
                 tag_columns = [x for x in selected_record.columns if selected_record[x].values[0] == 1.0]
@@ -171,7 +177,4 @@ if st.session_state['display_dash']:
                         display_film_grid(rcol_df.tail(50))
             st.write('**All films:**')
             display_film_grid(valid_df.tail(50))
-        with col2:
-            selected_record['FILM_POSITION'] = int((st.session_state['lowest_allowed_position'] + st.session_state['highest_allowed_position'])/2)
-            selected_record['FILM_RATING_SCALED'] = valid_df['FILM_RATING_SCALED'].mean()
-            display_film_grid(selected_record)
+        
