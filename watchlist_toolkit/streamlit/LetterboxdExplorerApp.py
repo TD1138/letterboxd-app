@@ -330,6 +330,20 @@ with watchlist_tab:
         sort_order_final = sort_obj['asc'] ^ reverse_sort_order
         watchlist_df = watchlist_df.sort_values(sort_obj['col_name'], ascending=sort_order_final)
         default_displays_values = ['Algo Score', 'Letterboxd Watch Count', 'Letterboxd Rating']
+
+        film_runtime_scatter = px.scatter(
+            watchlist_df.head(FILMS_PER_PAGE),
+            x='ALGO_SCORE',
+            y='ALGO_SCORE_VS_LB',
+            size='FILM_WATCH_COUNT',
+            color='SEEN',
+            hover_name='FILM_TITLE',
+            size_max=30,
+            template="plotly_dark"
+            )
+        film_runtime_scatter.update_traces(marker_sizemin=10)
+        st.plotly_chart(film_runtime_scatter, theme="streamlit", use_container_width=True)
+
         if sort_order in default_displays_values:
             display_film_grid(watchlist_df, FILMS_PER_PAGE, FILMS_PER_ROW)
         else:
