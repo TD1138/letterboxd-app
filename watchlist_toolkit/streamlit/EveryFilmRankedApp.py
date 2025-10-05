@@ -148,15 +148,19 @@ if st.session_state['display_dash']:
         valid_df = eligible_watchlist_df[eligible_watchlist_df['FILM_POSITION'].notnull()]
         valid_df = valid_df[(valid_df['FILM_POSITION'] < st.session_state['lowest_allowed_position']) & (valid_df['FILM_POSITION'] > st.session_state['highest_allowed_position'])]
         valid_df = valid_df.sort_values('FILM_POSITION')
-        st.write(selected_film_id)
+        # st.write(selected_film_id)
         # st.write(valid_df)
         # st.write(selected_record)
         # st.write(selected_record.loc[:, (selected_record != 0).all()])
+
+
         col1, col2 = st.columns([0.5, 0.5])
         
         with col2:
-            selected_record['FILM_POSITION'] = int((st.session_state['lowest_allowed_position'] + st.session_state['highest_allowed_position'])/2)
+            selected_record['FILM_POSITION'] = int((st.session_state['lowest_allowed_position'] + st.session_state['highest_allowed_position'])/2)+1
             selected_record['FILM_RATING_SCALED'] = valid_df['FILM_RATING_SCALED'].mean()
+            if np.isnan(valid_df['FILM_RATING_SCALED'].mean()):
+                selected_record['FILM_RATING_SCALED'] = eligible_watchlist_df[eligible_watchlist_df['FILM_POSITION'] == selected_record['FILM_POSITION'].values[0]]['FILM_RATING_SCALED'].values[0]
             display_film_grid(selected_record)
 
         with col1:
