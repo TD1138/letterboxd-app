@@ -1,4 +1,5 @@
 import streamlit as st
+from streamlit_extras.bottom_container import bottom
 import numpy as np
 import pandas as pd
 from PIL import Image
@@ -116,7 +117,9 @@ def display_film_grid(films_df):
     for _, film in films_df.iterrows():
         film_card(film)
 
-film_name_search = st.text_input('Enter Film Name:', on_change=reset_dash)
+col1, col2, col3 = st.columns([2, 1, 3])
+with col1:
+    film_name_search = st.text_input('', on_change=reset_dash, placeholder='Enter Film Name:')
 film_name_search_list = film_name_search.split(' ')
 film_name_search_list = [''.join(ch for ch in x if ch.isalnum()) for x in film_name_search_list]
 valid_titles = [x[0] for x in all_film_titles[['FILM_TITLE']].values]
@@ -132,19 +135,23 @@ elif len(valid_titles) <= 20:
     if len(valid_titles) == 1:
         title_index = 0
 elif len(film_name_search) > 0:
-    if st.checkbox('More than 20 titles - show all?'):
-        st.session_state['display_dash'] = True
+    with col2:
+        st.write('')
+        if st.checkbox('More than 20 titles - show all?'):
+            st.session_state['display_dash'] = True
 
 if st.session_state['display_dash']:
-    selected_film = st.selectbox('Select Film:', valid_titles, on_change=reset_dash, index=title_index)
+    with col3:
+        selected_film = st.selectbox('', valid_titles, on_change=reset_dash, index=title_index, placeholder='Select Film:')
     if selected_film:
         selected_film_id = selected_film.split(' - ')[-1]
         selected_record = eligible_watchlist_df[eligible_watchlist_df['FILM_ID']==selected_film_id]
-        col1, col2 = st.columns([1,1])
-        with col1:
-            highest_allowed_position = st.number_input('Highest Position:', step=1, key='highest_allowed_position')
-        with col2:
-            lowest_allowed_position = st.number_input('Lowest Position:', step=1, key='lowest_allowed_position')
+        with bottom():
+            col1, col2 = st.columns([1,1])
+            with col1:
+                highest_allowed_position = st.number_input('Highest Position:', step=1, key='highest_allowed_position')
+            with col2:
+                lowest_allowed_position = st.number_input('Lowest Position:', step=1, key='lowest_allowed_position')
         valid_df = eligible_watchlist_df[eligible_watchlist_df['FILM_POSITION'].notnull()]
         valid_df = valid_df[(valid_df['FILM_POSITION'] < st.session_state['lowest_allowed_position']) & (valid_df['FILM_POSITION'] > st.session_state['highest_allowed_position'])]
         valid_df = valid_df.sort_values('FILM_POSITION')
@@ -176,7 +183,7 @@ if st.session_state['display_dash']:
                     rcol_val = selected_record[rcol].values[0]
                 if rcol_val:
                     rcol_df = valid_df[valid_df[rcol]==rcol_val].sort_values('FILM_POSITION').reset_index(drop=True)
-                    container = st.expander('**{}={}**'.format(rcol, rcol_val), expanded=True)
+                    container = st.expander('**{}={}**'.format(rcol, rcol_val), expanded=False)
                     with container:
                         display_film_grid(rcol_df.tail(50))
             st.write('**All films:**')
