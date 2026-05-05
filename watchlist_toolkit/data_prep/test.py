@@ -39,7 +39,8 @@ warnings.filterwarnings("ignore")
 # upload_db()
                          
 # download_db()
-# ingest_film('f_02aPc', verbose=True)
+# ingest_film('f_0GFEE', verbose=True)
+# ingest_film('f_0L6Dc', verbose=True)
 # precompute_table('actor_film_level_query')
 # update_portraits(500)
 
@@ -51,8 +52,7 @@ warnings.filterwarnings("ignore")
 
 # replace_record('IMDB_ID', imdb_record, film_id='f_02noo', log_reason='MANUAL_CORRECTION')
 
-
 # upload_db()
 
-correct_release_date_mismatches()
+# correct_release_date_mismatches()
 # update_images()
