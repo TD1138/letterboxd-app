@@ -13,5 +13,8 @@ creds/
 # py cache files
 *.pyc
 
+# tmp folder
+tmp/
+
 # MISC
 test.csv
