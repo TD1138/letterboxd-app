@@ -20,40 +20,52 @@ def reingest_records(film_ids, film_limit=100, dryrun=False, verbose=False):
         except Exception as e:
             print('Reingestion for {} failed ({})'.format(film_id, e))
             
-def update_letterboxd_stats_records(film_ids, log_reason='UPDATE', film_limit=100, dryrun=False, verbose=False):
+def update_letterboxd_stats_records(film_ids, log_reason='UPDATE', film_limit=100, error_limit=10, dryrun=False, verbose=False):
     letterboxd_stats_to_update = film_ids[:film_limit]
     if dryrun:
         print(letterboxd_stats_to_update[:10])
         return
+    error_count = 0
     for film_id in tqdm(letterboxd_stats_to_update):
         try:
             update_letterboxd_stats(film_id, log_reason=log_reason, verbose=verbose)
         except Exception as e:
             print('Update of Letterboxd info for {} failed ({})'.format(film_id, e))
+            error_count += 1
+            if error_count >= error_limit:
+                print('Error limit of {} reached, stopping Letterboxd updates'.format(error_limit))
+                break
 
-def update_tmdb_metadata_records(film_ids=None, log_reason='UPDATE', film_limit=100, dryrun=False, verbose=False):
+def update_tmdb_metadata_records(film_ids=None, log_reason='UPDATE', film_limit=100, error_limit=10, dryrun=False, verbose=False):
     tmdb_metadata_to_update = film_ids[:film_limit]
     if dryrun:
         print(tmdb_metadata_to_update[:10])
         return
+    error_count = 0
     for film_id in tqdm(tmdb_metadata_to_update):
         try:
             update_tmbd_metadata(film_id, log_reason=log_reason, verbose=verbose)
         except Exception as e:
             print('Update of TMDB Metadata for {} failed ({})'.format(film_id, e))
+            error_count += 1
+            if error_count >= error_limit:
+                print('Error limit of {} reached, stopping TMDB metadata updates'.format(error_limit))
+                break
         
-def update_streaming_records(film_ids, log_reason='UPDATE', film_limit=100, dryrun=False, verbose=False):
-    streaming_to_update = film_ids[:film_limit]
+def update_streaming_records(film_ids, log_reason='UPDATE', film_limit=100, error_limit=10, dryrun=False, verbose=False):
+    streaming_to_update = film_ids[:film_limit]    
     if dryrun:
         print(streaming_to_update[:10])
         return
+    error_count = 0
     for film_id in tqdm(streaming_to_update):
         try:
             update_streaming_info(film_id, log_reason=log_reason, verbose=verbose)
         except Exception as e:
             print('Update of streaming info for {} failed ({})'.format(film_id, e))
-            if '429' in str(e):
-                print('Too Many Requests - Exit Update')
+            error_count += 1
+            if error_count >= error_limit:
+                print('Error limit of {} reached, stopping streaming updates'.format(error_limit))
                 break
 
 def update_oldest_records(film_ids=None, film_limit=100, dryrun=False, verbose=False):
