@@ -87,6 +87,7 @@ def scale_rating(basic_rating, position, ratings_dict):
 
 def refresh_core_tables(verbose=False):
     dotenv.load_dotenv(override=True)
+    
     watched_df = exportfile_to_df('watched.csv')
     watched_df['FILM_ID'] = watched_df['LETTERBOXD_URI'].apply(convert_uri_to_id)
     df_to_table(watched_df[['FILM_ID']], 'WATCHED', replace_append='replace', verbose=verbose)
@@ -126,7 +127,9 @@ def refresh_core_tables(verbose=False):
     diary_df = diary_df.merge(ranking_list[['FILM_ID', 'FILM_POSITION']], how='left', on='FILM_ID')
     diary_df['IS_NARRATIVE_FEATURE'] = np.where(diary_df['FILM_POSITION'].isnull(), 0, 1)
     diary_df.insert(2, 'WATCH_ORDER_DAY', diary_df.groupby(['WATCH_DATE']).cumcount() + 1)
+    diary_df['DIARY_ID'] = diary_df['DIARY_URI'].apply(convert_uri_to_id)
     df_to_table(diary_df[['FILM_ID', 'WATCH_DATE', 'WATCH_ORDER_DAY', 'FILM_RATING', 'TAGS', 'FIRST_TIME_WATCH', 'IS_NARRATIVE_FEATURE']], 'DIARY', replace_append='replace', verbose=verbose)
+    df_to_table(diary_df[['FILM_ID', 'DIARY_ID']], 'DIARY_ID_LOOKUP', replace_append='replace', verbose=verbose)
 
     feature_diary_df = diary_df[diary_df['IS_NARRATIVE_FEATURE']==1].reset_index(drop=True)
     ratings_dict = create_ratings_dict(feature_diary_df)
