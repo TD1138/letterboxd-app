@@ -1,3 +1,4 @@
+from pathlib import Path
 import streamlit as st
 from streamlit_extras.bottom_container import bottom
 import numpy as np
@@ -7,9 +8,10 @@ from io import BytesIO
 import os
 import sqlite3 as sql
 from datetime import datetime
-from watchlist_toolkit.data_prep.sqlite_utils import select_statement_to_df
+from watchlist_toolkit.data_prep.sqlite_utils import select_statement_to_df, get_from_table
 from watchlist_toolkit.data_prep.letterboxd_utils import desensitise_case
 from watchlist_toolkit.utils.sql_loader import read_sql
+from watchlist_toolkit.data_prep.export_utils import exportfile_to_df, convert_uri_to_id
 
 # Load SQL files
 all_film_titles_query = read_sql('all_film_titles_query')
@@ -440,19 +442,34 @@ def render_unrated_card(
     lb_rating,
     algo_score,
     button_key: str,
+    show_details=True
 ):
     st.image(load_poster_bytes(film_id))
-    safe_year = int(year) if not pd.isna(year) else "?"
-    safe_watch_count = int(watch_count) if not pd.isna(watch_count) else 0
-    safe_lb_rating = float(lb_rating) if not pd.isna(lb_rating) else 0.0
-    safe_algo_score = float(algo_score) if not pd.isna(algo_score) else 0.0
-    st.write(f"**{title} ({safe_year})**")
-    st.write(f"Watch Count: {safe_watch_count:,}")
-    st.write(f"Letterboxd Rating: {safe_lb_rating}")
-    st.write(f"Algo Score: {safe_algo_score:.3f}")
+    if show_details:
+        safe_year = int(year) if not pd.isna(year) else "?"
+        safe_watch_count = int(watch_count) if not pd.isna(watch_count) else 0
+        safe_lb_rating = float(lb_rating) if not pd.isna(lb_rating) else 0.0
+        safe_algo_score = float(algo_score) if not pd.isna(algo_score) else 0.0
+        st.write(f"**{title} ({safe_year}) [{film_id}])**")
+        st.write(f"Watch Count: {safe_watch_count:,}")
+        st.write(f"Letterboxd Rating: {safe_lb_rating}")
+        st.write(f"Algo Score: {safe_algo_score:.3f}")
     if st.button('Rank', key=button_key, use_container_width=True):
         set_selected_film(film_id)
         st.rerun()
+
+def get_review(film_id):
+    diary_id = get_from_table('DIARY_ID_LOOKUP', film_id, 'DIARY_ID')
+    reviews_df = exportfile_to_df('reviews.csv')
+    reviews_df['FILM_ID'] = reviews_df['LETTERBOXD_URI'].apply(convert_uri_to_id)
+    if diary_id not in reviews_df['FILM_ID'].unique():
+        return ''
+    review = reviews_df[reviews_df['FILM_ID']==diary_id]['REVIEW'].values[0]
+    review = (
+        reviews_df.loc[reviews_df["FILM_ID"] == diary_id, "REVIEW"]
+        .iloc[0]
+    )
+    return review
 
 if 'selected_film_id' not in st.session_state:
     st.session_state['selected_film_id'] = None
@@ -471,7 +488,7 @@ with unrated_expander:
     if len(unrated_cards_df) == 0:
         st.info('No unrated feature diary entries found.')
     else:
-        col_count = min(8, len(unrated_cards_df))
+        col_count = min(16, len(unrated_cards_df))
         grid_cols = st.columns(col_count)
         row_df = unrated_cards_df.head(col_count)
         for idx, row in enumerate(row_df.itertuples(index=False)):
@@ -484,15 +501,16 @@ with unrated_expander:
                     lb_rating=row.FILM_RATING,
                     algo_score=row.ALGO_SCORE,
                     button_key=f"rank_unrated_{row.FILM_ID}",
+                    show_details=False
                 )
-        if len(unrated_cards_df) > col_count:
-            st.caption(f"Showing top {col_count} unrated films by algo score.")
+        # if len(unrated_cards_df) > col_count:
+        #     st.caption(f"Showing top {col_count} unrated films by algo score.")
 
 if st.session_state['display_dash']:
     selected_film_id = st.session_state.get('selected_film_id')
     if selected_film_id:
         selected_record = eligible_watchlist_df[eligible_watchlist_df['FILM_ID']==selected_film_id].copy()
-        col1, col2, col3 = st.columns([1, 1, 3])
+        col1, col2, col3, col4, col5 = st.columns([1.2, 1.2, 2.5, 3.5, 0.1])
         with col1:
             highest_allowed_position = st.number_input('Highest Position:', step=1, key='highest_allowed_position')
         with col2:
@@ -553,6 +571,12 @@ if st.session_state['display_dash']:
                 selected_record.loc[:, 'FILM_RATING_SCALED'] = eligible_watchlist_df[eligible_watchlist_df['FILM_POSITION'] == selected_record['FILM_POSITION'].values[0]]['FILM_RATING_SCALED'].values[0]
             st.write(' ')
             display_film_grid(selected_record)
+        
+        with col4:
+            review = get_review(selected_film_id)
+            review_html = review.replace('\n', '<br>')
+            if review:
+                st.html(f'<b>{os.getenv("LETTERBOXD_USER")}:</b><br>"{review_html}"')
 
 selected_film_id = st.session_state.get('selected_film_id')
 if selected_film_id and st.session_state['display_dash']:
@@ -674,4 +698,3 @@ if selected_film_id and st.session_state['display_dash']:
                 filtered_film_ids=filtered_ids_lookup[all_label],
                 proposed_position=proposed_position,
             )
-        
