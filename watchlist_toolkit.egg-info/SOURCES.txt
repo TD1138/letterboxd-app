@@ -9,7 +9,6 @@ watchlist_toolkit.egg-info/top_level.txt
 watchlist_toolkit/data_prep/__init__.py
 watchlist_toolkit/data_prep/algo_utils.py
 watchlist_toolkit/data_prep/daily_update.py
-watchlist_toolkit/data_prep/daily_update_short.py
 watchlist_toolkit/data_prep/enrichment_utils.py
 watchlist_toolkit/data_prep/error_utils.py
 watchlist_toolkit/data_prep/export_utils.py
