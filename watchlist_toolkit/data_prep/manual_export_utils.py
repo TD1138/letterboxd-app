@@ -14,8 +14,8 @@ def _get_zip_snapshot(target_dir):
 
 
 def wait_for_manual_letterboxd_export(
-    check_seconds=30,
-    timeout_minutes=30,
+    check_minutes=5,
+    timeout_minutes=120,
 ):
     raw_exports_dir = os.path.join(os.getenv("PROJECT_PATH"), "db", "raw_exports")
     download_folder = (
@@ -30,11 +30,11 @@ def wait_for_manual_letterboxd_export(
     print(f"1) Open and trigger export from: {export_link}")
     print(f"2) Waiting for new zip in: {download_folder}")
     print(
-        f"Polling every {check_seconds} seconds for up to {timeout_minutes} minutes..."
+        f"Polling every {check_minutes} minutes for up to {timeout_minutes} minutes..."
     )
 
     while (time.time() - start_ts) < timeout_seconds:
-        time.sleep(check_seconds)
+        time.sleep(check_minutes * 60)
         current_snapshot = _get_zip_snapshot(download_folder)
 
         new_or_updated = [

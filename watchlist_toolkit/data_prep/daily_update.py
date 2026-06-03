@@ -31,7 +31,7 @@ download_db()
 if skip_zip_download:
     print('Proceeding with daily update with no download of letterboxd zip file')
 else:
-    wait_for_manual_letterboxd_export(check_seconds=30)
+    wait_for_manual_letterboxd_export()
     unzip_letterboxd_downloads()
     set_latest_export()
     refresh_core_tables()
