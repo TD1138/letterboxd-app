@@ -512,7 +512,7 @@ def render_review(film_id, watch_date, tags):
     review = get_review(film_id).replace('\n', '<br>')
     review_html = f'<b>{os.getenv("LETTERBOXD_USER")} - {watch_date} [{", ".join(tags)}]:</b><br>'
     if review:
-        review_html = review_html + '"{review}"'
+        review_html = review_html + f'"{review}"'
     st.html(f"""
         <style>
         .review-box {{
@@ -563,7 +563,7 @@ with unrated_expander:
     options_col, expander_col = st.columns([1, 7])
     with options_col:
         unrated_features_sort = st.selectbox('Unrated Features Sort:', ['WATCH_DATE', 'ALGO_SCORE', 'FILM_YEAR', 'FILM_WATCH_COUNT', 'FILM_RATING', 'FILM_TITLE'])
-        unrated_features_sort_order = st.toggle('Ascending', value=True)
+        unrated_features_sort_order = st.toggle('Ascending', value=False)
     with expander_col:
         if len(unrated_cards_df) == 0:
             st.info('No unrated feature diary entries found.')
