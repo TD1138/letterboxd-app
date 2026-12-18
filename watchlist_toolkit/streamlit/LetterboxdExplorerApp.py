@@ -295,7 +295,7 @@ with watchlist_tab:
             with pos0_:
                 year_from = st.number_input('Year:', value=watchlist_df['FILM_YEAR'].min(), step=1)
             with pos1_:
-                year_to = st.number_input('', value=watchlist_df['FILM_YEAR'].max(), step=1)
+                year_to = st.number_input('Year To:', value=watchlist_df['FILM_YEAR'].max(), step=1, label_visibility='hidden')
             watchlist_df = watchlist_df[(watchlist_df['FILM_YEAR'] >= year_from) & (watchlist_df['FILM_YEAR'] <= year_to)]
         with pos2:
             genres = [x for x in watchlist_df['FILM_GENRE'].unique() if x]
@@ -517,7 +517,7 @@ with year_tab:
         with pos0_:
             year_from = st.number_input('Year:', value=year_df['FILM_YEAR'].min(), step=1, key='year_from_yearpage')
         with pos1_:
-            year_to = st.number_input('', value=year_df['FILM_YEAR'].max(), step=1, key='year_to_yearpage')
+            year_to = st.number_input('Year To:', value=year_df['FILM_YEAR'].max(), step=1, label_visibility='collapsed', key='year_to_yearpage')
         year_df = year_df[(year_df['FILM_YEAR'] >= year_from) & (year_df['FILM_YEAR'] <= year_to)]
     # with pos2:
     #     genre_filter = st.multiselect("Select Genre:", sorted(watchlist_df['FILM_GENRE'].unique()))
@@ -547,7 +547,7 @@ with year_tab:
         sort_obj4 = sort_options4[sort_order4]
     st.bar_chart(data=year_df, x='FILM_YEAR', y=sort_obj4['col_name'], use_container_width=True)
     st.dataframe(year_df, use_container_width=True, hide_index=True)
-    year_selection = st.selectbox('', np.sort(year_df['FILM_YEAR'].unique()), index=None, placeholder='Select a Year:', label_visibility='collapsed')
+    year_selection = st.selectbox('Select a Year:', np.sort(year_df['FILM_YEAR'].unique()), index=None, placeholder='Select a Year:', label_visibility='collapsed')
     if year_selection:
         st.dataframe(year_df[year_df['FILM_YEAR']==year_selection], use_container_width=True, hide_index=True)
         algo_features_df_year = st.session_state['dfs']['ranked'][st.session_state['dfs']['ranked']['FILM_YEAR'] == year_selection].reset_index(drop=True)
