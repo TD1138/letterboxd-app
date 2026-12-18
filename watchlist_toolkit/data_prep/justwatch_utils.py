@@ -7,7 +7,9 @@ from simplejustwatchapi.justwatch import search
 
 # TEMP_OVERRIDE in case Justwatch API goes down:
 
-def update_streaming_info(film_id, log_reason='UPDATE', verbose=False, TEMP_OVERRIDE=False):
+TEMP_OVERRIDE=True
+
+def update_streaming_info(film_id, log_reason='UPDATE', verbose=False):
     if TEMP_OVERRIDE:
         return None
     with open('my_streaming_services.json', 'r') as schema:
