@@ -40,8 +40,9 @@ def wait_for_manual_letterboxd_export(
         new_or_updated = [
             file_name
             for file_name, modified_ts in current_snapshot.items()
-            if file_name not in initial_snapshot
-            or modified_ts > initial_snapshot[file_name]
+            if (file_name not in initial_snapshot
+            or modified_ts > initial_snapshot[file_name])
+            and 'letterboxd' in file_name
         ]
         if new_or_updated:
             newest_file = sorted(
