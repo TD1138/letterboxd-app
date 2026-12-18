@@ -22,6 +22,7 @@ unrated_diary_features = read_sql('unrated_diary_features')
 
 GLOBAL_POSTER_WIDTH = 125
 GLOBAL_SUBLIST_HALF_WINDOW = 50
+GLOBAL_FILM_POSITION_SORT_ORDER_ASCENDING = False
 
 st.set_page_config(page_title="Every Film Ranked", page_icon='..\\..\\db\\icons\\Letterboxd.png', layout="wide")
 
@@ -284,11 +285,9 @@ def render_film_card(
         f"My Rating: {safe_my_rating:.4}"
         )
         if film_url:
-            # st.link_button(button_text, url=film_url, use_container_width=True)
-            from textwrap import dedent
             st.markdown(
                 f"""
-                <a href="{film_url}" target="_self" style="text-decoration:none; color:black;">
+                <a href="{film_url}" target="_blank" rel="noopener noreferrer" style="text-decoration:none; color:black;">
                 <div style="
                 height:{poster_width * 1.5}px;
                 display:flex;
@@ -339,6 +338,15 @@ def display_film_grid(films_df):
             poster_width=GLOBAL_POSTER_WIDTH,
         )
 
+def should_draw_insertion_divider(row_position, proposed_position):
+    row_position = float(row_position)
+    proposed_position = float(proposed_position)
+
+    if GLOBAL_FILM_POSITION_SORT_ORDER_ASCENDING:
+        return row_position >= proposed_position
+
+    return row_position <= proposed_position
+
 def display_film_grid_annotated(
     films_df: pd.DataFrame,
     candidate_film_id: str = None,
@@ -351,17 +359,10 @@ def display_film_grid_annotated(
     in_range_flags = [row.FILM_ID in filtered_film_ids for row in films_df.itertuples(index=False)]
     has_inside = any(in_range_flags)
     has_outside = any(not x for x in in_range_flags)
-
-    # If range starts at the very first row (e.g. highest=1), show a top divider.
-    if len(in_range_flags) > 0 and in_range_flags[0] and has_inside and has_outside:
-        st.markdown(
-            "<hr style='border: 1px solid #d9534f; margin-top: 8px; margin-bottom: 8px;' />",
-            unsafe_allow_html=True,
-        )
-
     prev_in_range = None
     has_no_in_range = not has_inside
     insertion_divider_drawn = False
+
     for row in films_df.itertuples(index=False):
         is_candidate = candidate_film_id is not None and row.FILM_ID == candidate_film_id
         in_range = row.FILM_ID in filtered_film_ids
@@ -372,7 +373,7 @@ def display_film_grid_annotated(
             has_no_in_range
             and proposed_position is not None
             and not insertion_divider_drawn
-            and float(row.FILM_POSITION) >= float(proposed_position)
+            and should_draw_insertion_divider(row.FILM_POSITION, proposed_position)
         ):
             st.markdown(
                 "<hr style='border: 1px solid #d9534f; margin-top: 8px; margin-bottom: 8px;' />",
@@ -405,7 +406,18 @@ def display_film_grid_annotated(
         )
         prev_in_range = in_range
 
-    if has_no_in_range and proposed_position is not None and not insertion_divider_drawn:
+    show_bottom_edge_divider = (
+        not GLOBAL_FILM_POSITION_SORT_ORDER_ASCENDING
+        and len(in_range_flags) > 0
+        and in_range_flags[-1]
+        and has_inside
+        and has_outside
+    )
+
+    if (
+        show_bottom_edge_divider
+        or (has_no_in_range and proposed_position is not None and not insertion_divider_drawn)
+    ):
         st.markdown(
             "<hr style='border: 1px solid #d9534f; margin-top: 8px; margin-bottom: 8px;' />",
             unsafe_allow_html=True,
@@ -442,7 +454,7 @@ def limit_cards_around_position(
     if 'FILM_POSITION' not in films_df.columns:
         return films_df.head(half_window * 2)
 
-    ordered = films_df.sort_values('FILM_POSITION').reset_index(drop=True)
+    ordered = films_df.sort_values('FILM_POSITION', ascending=GLOBAL_FILM_POSITION_SORT_ORDER_ASCENDING).reset_index(drop=True)
     nearest_idx = (ordered['FILM_POSITION'] - center_position).abs().idxmin()
     start_idx = max(0, int(nearest_idx) - half_window)
     end_idx = min(len(ordered), int(nearest_idx) + half_window)
@@ -460,7 +472,7 @@ def limit_cards_from_position(
         st.error(f"'FILM_POSITION' not in films_df.columns")
         return films_df.tail(window)
 
-    ordered = films_df.sort_values('FILM_POSITION').reset_index(drop=True)
+    ordered = films_df.sort_values('FILM_POSITION', ascending=GLOBAL_FILM_POSITION_SORT_ORDER_ASCENDING).reset_index(drop=True)
     start_idx = end_idx - window
     return ordered.iloc[start_idx:end_idx].reset_index(drop=True)
 
@@ -590,16 +602,16 @@ if st.session_state['display_dash']:
         selected_record = eligible_watchlist_df[eligible_watchlist_df['FILM_ID']==selected_film_id].copy()
         col1, col2, col3, col4, col5 = st.columns([1.2, 1.2, 2.5, 3.5, 0.1])
         with col1:
-            highest_allowed_position = st.number_input('Highest Position:', step=1, key='highest_allowed_position')
-        with col2:
             lowest_allowed_position = st.number_input('Lowest Position:', step=1, key='lowest_allowed_position')
+        with col2:
+            highest_allowed_position = st.number_input('Highest Position:', step=1, key='highest_allowed_position')
         # @st.cache_data(show_spinner=False)
         def compute_valid_df(lowest: int, highest: int) -> pd.DataFrame:
             tmp = eligible_watchlist_df[eligible_watchlist_df['FILM_POSITION'].notnull()]
             if int(lowest) == int(highest):
                 return tmp.iloc[0:0]
             tmp = tmp[(tmp['FILM_POSITION'] <= lowest) & (tmp['FILM_POSITION'] >= highest)]
-            return tmp.sort_values('FILM_POSITION')
+            return tmp.sort_values('FILM_POSITION', ascending=GLOBAL_FILM_POSITION_SORT_ORDER_ASCENDING).reset_index(drop=True)
 
         valid_df = compute_valid_df(
             st.session_state['lowest_allowed_position'],
@@ -651,10 +663,13 @@ if st.session_state['display_dash']:
             display_film_grid(selected_record)
         
         with col4:
-            watch_date, tags = unrated_cards_df[unrated_cards_df['FILM_ID'] == selected_film_id][['WATCH_DATE', 'TAGS']].values.flatten().tolist()
-            if type(tags) != list:
-                tags = tags.split(',')
-            render_review(selected_film_id, watch_date, tags)
+            try:
+                watch_date, tags = unrated_cards_df[unrated_cards_df['FILM_ID'] == selected_film_id][['WATCH_DATE', 'TAGS']].values.flatten().tolist()
+                if type(tags) != list:
+                    tags = tags.split(',')
+                render_review(selected_film_id, watch_date, tags)
+            except:
+                print('No diary entry found for this film.')
 
 selected_film_id = st.session_state.get('selected_film_id')
 if selected_film_id and st.session_state['display_dash']:
@@ -684,9 +699,9 @@ if selected_film_id and st.session_state['display_dash']:
         else:
             rcol_val = selected_record[rcol].values[0]
         if rcol_val:
-            filtered_df = valid_df[valid_df[rcol] == rcol_val].sort_values('FILM_POSITION').reset_index(drop=True)
+            filtered_df = valid_df[valid_df[rcol] == rcol_val].sort_values('FILM_POSITION', ascending=GLOBAL_FILM_POSITION_SORT_ORDER_ASCENDING).reset_index(drop=True)
             full_df = eligible_watchlist_df[eligible_watchlist_df[rcol] == rcol_val].copy()
-            full_df = full_df[full_df['FILM_POSITION'] > 0].sort_values('FILM_POSITION').reset_index(drop=True)
+            full_df = full_df[full_df['FILM_POSITION'] > 0].sort_values('FILM_POSITION', ascending=GLOBAL_FILM_POSITION_SORT_ORDER_ASCENDING).reset_index(drop=True)
             if len(filtered_df) > 0 or len(full_df) > 0:
                 label_text = format_sublist_label(rcol, rcol_val)
                 filtered_sublist_lookup[label_text] = limit_cards_around_position(filtered_df, proposed_position)
@@ -694,7 +709,7 @@ if selected_film_id and st.session_state['display_dash']:
                 filtered_ids_lookup[label_text] = set(filtered_df['FILM_ID'].tolist())
                 st.session_state['sublist_stats']['current'][label_text] = f" ({len(filtered_df)}/{len(full_df)})"
 
-    all_full_df = eligible_watchlist_df[eligible_watchlist_df['FILM_POSITION'] > 0].sort_values('FILM_POSITION').reset_index(drop=True)
+    all_full_df = eligible_watchlist_df[eligible_watchlist_df['FILM_POSITION'] > 0].sort_values('FILM_POSITION', ascending=GLOBAL_FILM_POSITION_SORT_ORDER_ASCENDING).reset_index(drop=True)
 
     all_label = 'All Ranked Films'
     filtered_sublist_lookup[all_label] = limit_cards_around_position(valid_df, proposed_position)
