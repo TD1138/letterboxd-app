@@ -1,0 +1,11 @@
+<article class="rank-card">
+  <a href="{% url 'film_detail' entry.film_id %}" aria-label="Details for {{ entry.film.title }}">
+    {% if entry.film.poster_path %}<img loading="lazy" src="{% url 'poster' path=entry.film.poster_path %}" alt="">{% else %}<div class="poster-placeholder">Poster unavailable</div>{% endif %}
+  </a>
+  <div class="card-content"><div class="rank-label">#{{ entry.position|default_if_none:'—' }}</div>
+    <h3><a href="{% url 'film_detail' entry.film_id %}">{{ entry.film.title }}</a></h3>
+    <div class="meta">{{ entry.film.year|default_if_none:'Year unknown' }}</div>
+    <div class="score">{{ entry.film.personal_rating.scaled|floatformat:2|default:'—' }} <small>my scaled rating</small></div>
+    {% if entry.film.ranking_override %}<div class="meta">Legacy proposal: #{{ entry.film.ranking_override.proposed_position|default_if_none:'—' }}</div>{% endif %}
+  </div>
+</article>

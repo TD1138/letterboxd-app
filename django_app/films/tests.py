@@ -98,7 +98,7 @@ class PersonalDataTests(TestCase):
         self.assertEqual(RankingOverride.objects.get().proposed_position, 3)
         self.assertEqual(RankingProposal.objects.get().proposed_position, 4)
         self.assertContains(self.client.get('/diary/'), 'Rewatch')
-        self.assertContains(self.client.get('/rankings/'), 'Position 3')
+        self.assertContains(self.client.get('/rankings/'), 'Legacy proposal: #3')
 
     def test_unmatched_film_does_not_replace_imported_data(self):
         film = Film.objects.create(legacy_id='f_1', title='Example')
@@ -227,6 +227,8 @@ class RankingProposalTests(TestCase):
         response = self.client.get(f'/rankings/place/{self.film.id}/', {'position': '1'})
         self.assertContains(response, 'Ranked')
         self.assertContains(response, 'Candidate')
+        self.assertContains(response, 'proposed-card')
+        self.assertContains(response, 'Poster unavailable')
         self.client.post(f'/rankings/place/{self.film.id}/', {'position': '3'})
         self.assertFalse(RankingProposal.objects.exists())
         response = self.client.post(f'/rankings/place/{self.film.id}/', {'position': '1'})

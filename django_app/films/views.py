@@ -149,7 +149,7 @@ def ranking_place(request, film_id):
         selected_group = 'all'
     above, below, comparison_count = [], [], 0
     if position is not None:
-        ranked = PersonalRanking.objects.select_related('film', 'film__personal_rating').filter(position__isnull=False).exclude(film=film)
+        ranked = PersonalRanking.objects.select_related('film', 'film__personal_rating', 'film__ranking_override').filter(position__isnull=False).exclude(film=film)
         if selected_group == 'year':
             ranked = ranked.filter(film__year=film.year)
         elif selected_group.startswith('genre:'):
