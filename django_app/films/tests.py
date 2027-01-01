@@ -241,3 +241,26 @@ class RankingProposalTests(TestCase):
     def test_csrf_is_required_for_saving(self):
         response = Client(enforce_csrf_checks=True).post(f'/rankings/place/{self.film.id}/', {'position': '1'})
         self.assertEqual(response.status_code, 403)
+
+    def test_comparison_groups_filter_by_year_genre_and_director(self):
+        self.film.year = 2020
+        self.film.save()
+        FilmSnapshot.objects.create(film_id='candidate', canonical_film=self.film, title='Candidate', genre='drama/horror')
+        ranked = Film.objects.get(legacy_id='ranked')
+        ranked.year = 2020
+        ranked.save()
+        FilmSnapshot.objects.create(film_id='ranked', canonical_film=ranked, title='Ranked', genre='drama')
+        other = Film.objects.create(legacy_id='other', title='Other film', year=2019)
+        FilmSnapshot.objects.create(film_id='other', canonical_film=other, title='Other film', genre='comedy-drama')
+        PersonalRanking.objects.create(film=other, position=2)
+        director = PersonCompletion.objects.create(role='director', source_person_id=42, name='Director')
+        PersonFilmSnapshot.objects.create(person=director, film=self.film)
+        PersonFilmSnapshot.objects.create(person=director, film=ranked)
+        PersonFilmSnapshot.objects.create(person=director, film=ranked)
+        url = f'/rankings/place/{self.film.id}/'
+        for group in ['year', 'genre:drama', f'director:{director.pk}']:
+            response = self.client.get(url, {'position': '2', 'group': group})
+            self.assertContains(response, 'Ranked')
+            self.assertNotContains(response, 'Other film')
+            self.assertContains(response, '1 ranked comparison films')
+        self.assertContains(self.client.get(url, {'position': '2', 'group': 'director:invalid'}), 'Other film')

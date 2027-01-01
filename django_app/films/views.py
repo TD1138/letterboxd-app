@@ -136,12 +136,34 @@ def ranking_place(request, film_id):
     if request.method == 'POST' and position is not None:
         RankingProposal.objects.update_or_create(film=film, defaults={'proposed_position': position})
         return redirect('rankings')
-    above, below = [], []
+    snapshot = getattr(film, 'snapshot', None)
+    groups = [('all', 'All ranked films')]
+    if film.year is not None:
+        groups.append(('year', f'Films from {film.year}'))
+    genres = sorted({part.strip() for part in (snapshot.genre if snapshot else '').split('/') if part.strip()})
+    groups.extend((f'genre:{genre}', f'Genre: {genre.title()}') for genre in genres)
+    directors = list(PersonCompletion.objects.filter(role='director', film_rows__film=film).distinct().order_by('name', 'id'))
+    groups.extend((f'director:{director.pk}', f'Directed by {director.name}') for director in directors)
+    selected_group = request.GET.get('group', 'all')
+    if selected_group not in dict(groups):
+        selected_group = 'all'
+    above, below, comparison_count = [], [], 0
     if position is not None:
         ranked = PersonalRanking.objects.select_related('film', 'film__personal_rating').filter(position__isnull=False).exclude(film=film)
+        if selected_group == 'year':
+            ranked = ranked.filter(film__year=film.year)
+        elif selected_group.startswith('genre:'):
+            genre = selected_group.removeprefix('genre:')
+            ranked = ranked.filter(film__snapshot__genre__iregex=r'(^|/)\s*' + re.escape(genre) + r'\s*(/|$)')
+        elif selected_group.startswith('director:'):
+            ranked = ranked.filter(film__person_snapshot_rows__person_id=int(selected_group.removeprefix('director:'))).distinct()
+        comparison_count = ranked.count()
         above = list(reversed(list(ranked.filter(position__lt=position).order_by('-position', 'film__title')[:5])))
         below = list(ranked.filter(position__gte=position).order_by('position', 'film__title')[:5])
-    return render(request, 'films/ranking_place.html', {'film': film, 'position': position, 'maximum': maximum + 1, 'error': error, 'above': above, 'below': below})
+    return render(request, 'films/ranking_place.html', {'film': film, 'position': position, 'maximum': maximum + 1, 'error': error,
+        'above': above, 'below': below, 'groups': groups, 'selected_group': selected_group, 'comparison_count': comparison_count,
+        'previous_position': max(1, position - 10) if position else None,
+        'next_position': min(maximum + 1, position + 10) if position else None})
 
 
 @require_POST
