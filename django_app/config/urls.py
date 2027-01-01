@@ -5,5 +5,8 @@ from films import views
 
 urlpatterns = [
     path('', views.watchlist, name='watchlist'),
+    path('audit/', views.audit, name='audit'),
+    path('diary/', views.diary, name='diary'),
+    path('rankings/', views.rankings, name='rankings'),
     path('posters/<path:path>', serve, {'document_root': settings.POSTER_ROOT}, name='poster'),
 ]

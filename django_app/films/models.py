@@ -1,9 +1,71 @@
 from django.db import models
 
 
+class Film(models.Model):
+    legacy_id = models.CharField(max_length=100, unique=True)
+    title = models.TextField(blank=True)
+    letterboxd_url = models.TextField(blank=True)
+    year = models.IntegerField(null=True)
+    content_type = models.CharField(max_length=100, blank=True)
+    watched = models.BooleanField(default=False)
+    on_watchlist = models.BooleanField(default=False)
+    priority = models.BooleanField(default=False)
+    in_snapshot = models.BooleanField(default=False)
+    active = models.BooleanField(default=True)
+    poster_path = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ['title', 'id']
+
+
+class ImportAudit(models.Model):
+    created_at = models.DateTimeField(auto_now_add=True)
+    source = models.TextField()
+    details = models.JSONField(default=dict)
+    successful = models.BooleanField(default=False)
+
+
+class DiaryEntry(models.Model):
+    film = models.ForeignKey(Film, on_delete=models.PROTECT, related_name='diary_entries')
+    source_row = models.BigIntegerField(unique=True)
+    watch_date = models.DateField(null=True)
+    watch_order_day = models.IntegerField(null=True)
+    rating = models.FloatField(null=True)
+    tags = models.TextField(blank=True)
+    first_time_watch = models.BooleanField(null=True)
+    narrative_feature = models.BooleanField(null=True)
+
+
+class DiaryIdentifier(models.Model):
+    film = models.ForeignKey(Film, on_delete=models.PROTECT, related_name='diary_identifiers')
+    source_row = models.BigIntegerField(unique=True)
+    legacy_diary_id = models.TextField(blank=True)
+
+
+class PersonalRanking(models.Model):
+    film = models.OneToOneField(Film, on_delete=models.PROTECT, related_name='personal_ranking')
+    position = models.IntegerField(null=True)
+
+
+class PersonalRating(models.Model):
+    film = models.OneToOneField(Film, on_delete=models.PROTECT, related_name='personal_rating')
+    basic = models.FloatField(null=True)
+    scaled = models.FloatField(null=True)
+    percent = models.FloatField(null=True)
+
+
+class RankingOverride(models.Model):
+    film = models.OneToOneField(Film, on_delete=models.PROTECT, related_name='ranking_override')
+    proposed_position = models.IntegerField(null=True)
+    proposed_rating_scaled = models.FloatField(null=True)
+    source = models.TextField(blank=True)
+    source_created_at = models.TextField(blank=True)
+
+
 class FilmSnapshot(models.Model):
     """Read-only presentation snapshot, rebuilt from the legacy database."""
     film_id = models.CharField(max_length=100, primary_key=True)
+    canonical_film = models.OneToOneField(Film, on_delete=models.CASCADE, null=True, related_name='snapshot')
     title = models.TextField()
     letterboxd_url = models.TextField(blank=True)
     year = models.IntegerField(null=True)

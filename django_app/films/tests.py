@@ -5,15 +5,30 @@ from pathlib import Path
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
-from .models import FilmSnapshot
+from .models import DiaryEntry, DiaryIdentifier, Film, FilmSnapshot, ImportAudit, PersonalRanking, RankingOverride
+from .management.commands.import_film_snapshot import poster_name
 
 
 class SnapshotTests(TestCase):
+    def test_legacy_poster_name_preserves_case_information(self):
+        self.assertEqual(poster_name('f_00AbC'), 'f_00a_bc_.jpg')
+        self.assertEqual(poster_name('f_../bad'), '')
+
     def make_source(self, directory, duplicate=False):
         path = Path(directory) / 'source.db'
         with closing(sqlite3.connect(path)) as conn:
             conn.execute('CREATE TABLE precomputed_all_films (FILM_ID TEXT, FILM_TITLE TEXT, LETTERBOXD_URL TEXT, FILM_YEAR INTEGER, FILM_RUNTIME REAL, ALL_FILM_GENRES TEXT, STREAMING_SERVICES TEXT, ALGO_SCORE REAL, FILM_RATING REAL, FILM_WATCH_COUNT INTEGER, SEEN INTEGER, PRIORITY_WATCHLIST INTEGER)')
             conn.execute('CREATE TABLE WATCHLIST (FILM_ID TEXT)')
+            conn.execute('CREATE TABLE WATCHED (FILM_ID TEXT)')
+            conn.execute('CREATE TABLE PRIORITY_WATCHLIST (FILM_ID TEXT)')
+            conn.execute('CREATE TABLE FILM_TITLE (FILM_ID TEXT, FILM_TITLE TEXT, LETTERBOXD_URL TEXT)')
+            conn.execute('CREATE TABLE FILM_YEAR (FILM_ID TEXT, FILM_YEAR INTEGER)')
+            conn.execute('CREATE TABLE CONTENT_TYPE (FILM_ID TEXT, CONTENT_TYPE TEXT)')
+            conn.execute("INSERT INTO FILM_TITLE VALUES ('f_1','Example','https://letterboxd.com/film/example/')")
+            conn.execute("INSERT INTO FILM_TITLE VALUES ('f_A','Missing TV','')")
+            conn.execute("INSERT INTO CONTENT_TYPE VALUES ('f_A','tv')")
+            conn.execute("INSERT INTO WATCHLIST VALUES ('f_A')")
+            conn.execute("INSERT INTO PRIORITY_WATCHLIST VALUES ('f_1')")
             conn.execute("INSERT INTO precomputed_all_films VALUES ('f_1','Example','https://letterboxd.com/film/example/',2020,100,'Drama','',4.2,3.8,100,0,1)")
             if duplicate:
                 conn.execute('INSERT INTO precomputed_all_films SELECT * FROM precomputed_all_films')
@@ -25,10 +40,14 @@ class SnapshotTests(TestCase):
         with tempfile.TemporaryDirectory() as directory:
             source = self.make_source(directory)
             call_command('import_film_snapshot', source=source, verbosity=0)
+            original_id = Film.objects.get(legacy_id='f_1').pk
             call_command('import_film_snapshot', source=source, verbosity=0)
         self.assertEqual(FilmSnapshot.objects.count(), 1)
+        self.assertEqual(Film.objects.get(legacy_id='f_1').pk, original_id)
         self.assertContains(self.client.get('/', {'q': 'Drama', 'priority': '1'}), 'Example')
         self.assertNotContains(self.client.get('/', {'q': 'Comedy'}), 'Example')
+        self.assertContains(self.client.get('/audit/'), 'Missing TV')
+        self.assertContains(self.client.get('/audit/'), 'tv: 1')
 
     def test_invalid_source_preserves_existing_snapshot(self):
         FilmSnapshot.objects.create(film_id='existing', title='Existing')
@@ -37,3 +56,46 @@ class SnapshotTests(TestCase):
             with self.assertRaises(CommandError):
                 call_command('import_film_snapshot', source=source, verbosity=0)
         self.assertTrue(FilmSnapshot.objects.filter(pk='existing').exists())
+        self.assertFalse(ImportAudit.objects.latest('id').successful)
+
+
+class PersonalDataTests(TestCase):
+    def make_source(self, directory, missing_film=False):
+        path = Path(directory) / 'personal.db'
+        with closing(sqlite3.connect(path)) as conn:
+            conn.execute('CREATE TABLE DIARY (FILM_ID TEXT, WATCH_DATE TEXT, WATCH_ORDER_DAY INTEGER, FILM_RATING REAL, TAGS TEXT, FIRST_TIME_WATCH INTEGER, IS_NARRATIVE_FEATURE INTEGER)')
+            conn.execute('CREATE TABLE DIARY_ID_LOOKUP (FILM_ID TEXT, DIARY_ID TEXT)')
+            conn.execute('CREATE TABLE PERSONAL_RANKING (FILM_ID TEXT, FILM_POSITION INTEGER)')
+            conn.execute('CREATE TABLE PERSONAL_RATING (FILM_ID TEXT, FILM_RATING_BASIC REAL, FILM_RATING_SCALED REAL, FILM_RATING_PERCENT REAL)')
+            conn.execute('CREATE TABLE LOCAL_RANKING_OVERRIDES (FILM_ID TEXT, PROPOSED_POSITION INTEGER, PROPOSED_RATING_SCALED REAL, SOURCE TEXT, CREATED_AT TEXT)')
+            film_id = 'missing' if missing_film else 'f_1'
+            conn.execute('INSERT INTO DIARY VALUES (?, ?, 1, 4, ?, 1, 1)', (film_id, '2020-01-01', ''))
+            conn.execute('INSERT INTO DIARY VALUES (?, ?, 1, 5, ?, 0, 1)', (film_id, '2021-01-01', 'rewatch'))
+            conn.executemany('INSERT INTO DIARY_ID_LOOKUP VALUES (?, ?)', [(film_id, 'a'), (film_id, 'b')])
+            conn.execute('INSERT INTO PERSONAL_RANKING VALUES (?, 5)', (film_id,))
+            conn.execute('INSERT INTO PERSONAL_RATING VALUES (?, 4, 4.5, 0.9)', (film_id,))
+            conn.execute('INSERT INTO LOCAL_RANKING_OVERRIDES VALUES (?, 3, 4.7, ?, ?)', (film_id, 'efr', '2025-01-01'))
+            conn.commit()
+        return str(path)
+
+    def test_repeat_watches_and_proposal_are_imported_separately(self):
+        Film.objects.create(legacy_id='f_1', title='Example')
+        with tempfile.TemporaryDirectory() as directory:
+            source = self.make_source(directory)
+            call_command('import_personal_data', source=source, verbosity=0)
+            call_command('import_personal_data', source=source, verbosity=0)
+        self.assertEqual(DiaryEntry.objects.count(), 2)
+        self.assertEqual(DiaryIdentifier.objects.count(), 2)
+        self.assertEqual(PersonalRanking.objects.get().position, 5)
+        self.assertEqual(RankingOverride.objects.get().proposed_position, 3)
+        self.assertContains(self.client.get('/diary/'), 'Rewatch')
+        self.assertContains(self.client.get('/rankings/'), 'Position 3')
+
+    def test_unmatched_film_does_not_replace_imported_data(self):
+        film = Film.objects.create(legacy_id='f_1', title='Example')
+        PersonalRanking.objects.create(film=film, position=5)
+        with tempfile.TemporaryDirectory() as directory:
+            source = self.make_source(directory, missing_film=True)
+            with self.assertRaises(CommandError):
+                call_command('import_personal_data', source=source, verbosity=0)
+        self.assertEqual(PersonalRanking.objects.get().position, 5)

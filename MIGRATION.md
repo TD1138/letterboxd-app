@@ -10,17 +10,19 @@ With Docker Desktop running, from the repository root:
 docker compose up --build -d
 docker compose exec web python manage.py migrate
 docker compose exec web python manage.py import_film_snapshot
+docker compose exec web python manage.py import_personal_data
 ```
 
-Visit http://localhost:8765. The database and posters under `db/` are mounted read-only. The command reads `db/lb-film-local.db` by default; use `--source /legacy/your-file.db` to choose another file in that directory. Use a consistent database snapshot and avoid running the legacy update at the same time. Re-running the import atomically replaces only the Django presentation snapshot. PostgreSQL data lives in the Compose volume.
+Visit http://localhost:8765. The database and posters under `db/` are mounted read-only. The command reads `db/lb-film-local.db` by default; use `--source /legacy/your-file.db` to choose another file in that directory. Use a consistent database snapshot and avoid running the legacy update at the same time. Re-running the import updates the film catalogue and atomically replaces the presentation snapshot, retaining existing internal film IDs. Films absent from a later import are marked inactive, not deleted. PostgreSQL data lives in the Compose volume.
 
-The source snapshot can be stale; it is refreshed by the existing pipeline. The first import covers watchlist presentation fields only. Diary, rankings, overrides, detailed enrichment, model explanations and the update pipeline remain in the legacy system.
-The importer reports watchlist IDs absent from the precomputed snapshot; those films are not shown in the Django page yet and need investigation before parity or cutover.
+The source snapshot can be stale; it is refreshed by the existing pipeline. The second import copies diary entries, diary identifiers, personal rankings, ratings and local overrides into separate read-only Django tables. Re-importing replaces these copies; it does not change the source or submit changes to Letterboxd. Diary identifiers remain separate because the source does not explicitly associate them with individual rewatches. Detailed enrichment, model explanations and the update pipeline remain in the legacy system.
+The audit page reports source ID duplicates, invalid IDs, counts, poster coverage and watchlist IDs absent from the precomputed snapshot. The legacy snapshot selects content marked as `movie`; entries marked `tv` or with unknown content type are excluded from the current watchlist but remain in the catalogue. Unknown types need review rather than automatic classification. The audit reflects the last import, not later changes in the source.
 
 ## Next steps
 
 - Map and validate the complete source schema, identities, and authoritative database before migrating persistent data.
-- Import diary, rankings, overrides, enrichment and recommendation outputs, preserving manual data and provenance.
+- Import remaining enrichment and recommendation outputs, preserving provenance.
+- TODO: Extend the daily update's error correction to investigate and refresh missing or incorrect content types and metadata for watchlist films absent from the precomputed snapshot; review the 460 unknown and 118 TV classifications before changing them.
 - Recreate the Explorer and Every Film Ranked workflows, then migrate and test the refresh pipeline.
 - Compare counts, filters, rankings and scores against a fixed source snapshot before switching over.
 - TODO: Review whether Letterboxd exports should remain authoritative for personal rankings and other user-maintained data.
