@@ -5,6 +5,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.http import Http404
 from django.views.decorators.http import require_POST, require_http_methods
 from .models import DiaryEntry, Film, FilmSnapshot, ImportAudit, PeopleImportReport, PersonCompletion, PersonalRanking, RankingOverride, RankingProposal, YearCompletion
+from .diary_statistics import diary_trends
 
 
 def watchlist(request):
@@ -93,7 +94,7 @@ def diary(request):
         entries = entries.filter(film__title__icontains=query)
     params = request.GET.copy()
     params.pop('page', None)
-    return render(request, 'films/diary.html', {'page': Paginator(entries, 50).get_page(request.GET.get('page')), 'query': query, 'page_query': params.urlencode()})
+    return render(request, 'films/diary.html', {'page': Paginator(entries, 50).get_page(request.GET.get('page')), 'query': query, 'page_query': params.urlencode(), 'trends': diary_trends()})
 
 
 def rankings(request):

@@ -1,0 +1,7 @@
+<article class="trend-card">
+  <h3>{{ title }}</h3>
+  <div class="trend-legend"><span class="legend-seven">7 days</span><span class="legend-twentyeight">28 days</span></div>
+  <div class="trend-plot"><div class="trend-axis"><span>{{ chart.maximum }}</span><span>0</span></div><svg viewBox="0 0 1000 250" preserveAspectRatio="none" role="img" aria-label="{{ title }}, seven- and twenty-eight-day rolling averages"><line x1="0" y1="0" x2="1000" y2="0" class="trend-gridline"/><line x1="0" y1="125" x2="1000" y2="125" class="trend-gridline"/><line x1="0" y1="250" x2="1000" y2="250" class="trend-gridline"/>{% if chart.line_7 %}<polyline points="{{ chart.line_7 }}" class="trend-seven"/>{% endif %}{% if chart.line_28 %}<polyline points="{{ chart.line_28 }}" class="trend-twentyeight"/>{% endif %}</svg></div>
+  <div class="trend-dates"><span>{{ trends.start|date:'j M Y' }}</span><span>{{ trends.end|date:'j M Y' }}</span></div>
+  <p class="muted">Latest: 7-day {{ chart.latest_7|floatformat:2|default:'—' }} · 28-day {{ chart.latest_28|floatformat:2|default:'—' }}</p>
+</article>

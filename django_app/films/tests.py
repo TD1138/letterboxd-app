@@ -1,12 +1,14 @@
 import sqlite3
 import tempfile
 from contextlib import closing
+from datetime import date
 from pathlib import Path
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import Client, TestCase
 from .models import DiaryEntry, DiaryIdentifier, Film, FilmSnapshot, ImportAudit, ModelExplanation, PeopleImportReport, PersonCompletion, PersonFilmSnapshot, PersonalRanking, RankingOverride, RankingProposal, YearCompletion
 from .management.commands.import_film_snapshot import poster_name
+from .diary_statistics import daily_rolling_series, diary_trends
 
 
 class SnapshotTests(TestCase):
@@ -266,3 +268,27 @@ class RankingProposalTests(TestCase):
             self.assertNotContains(response, 'Other film')
             self.assertContains(response, '1 ranked comparison films')
         self.assertContains(self.client.get(url, {'position': '2', 'group': 'director:invalid'}), 'Other film')
+
+
+class DiaryTrendTests(TestCase):
+    def test_full_window_and_zero_filled_days_match_legacy_calculation(self):
+        rows = [{'watch_date': date(2025, 1, 1), 'movie_count': 1, 'movie_rating': 4},
+                {'watch_date': date(2025, 1, 3), 'movie_count': 1, 'movie_rating': 2},
+                {'watch_date': date(2025, 1, 7), 'movie_count': 0, 'movie_rating': None}]
+        series = daily_rolling_series(rows)
+        self.assertEqual(len(series), 7)
+        self.assertIsNone(series[5]['count_7'])
+        self.assertAlmostEqual(series[-1]['count_7'], 2 / 7)
+        self.assertAlmostEqual(series[-1]['rating_7'], 6 / 7)
+        self.assertIsNone(series[-1]['rating_28'])
+
+    def test_trends_only_include_narrative_features_and_render(self):
+        film = Film.objects.create(legacy_id='f_1', title='Example')
+        DiaryEntry.objects.create(film=film, source_row=1, watch_date=date(2025, 1, 1), rating=4, narrative_feature=True)
+        DiaryEntry.objects.create(film=film, source_row=2, watch_date=date(2025, 1, 1), rating=2, narrative_feature=True)
+        DiaryEntry.objects.create(film=film, source_row=3, watch_date=date(2025, 1, 7), rating=5, narrative_feature=False)
+        trends = diary_trends()
+        self.assertAlmostEqual(trends['count']['latest_7'], 2 / 7)
+        self.assertAlmostEqual(trends['rating']['latest_7'], 3 / 7)
+        self.assertContains(self.client.get('/diary/'), 'Viewing trends')
+        self.assertContains(self.client.get('/diary/'), 'days without a rated feature count as zero')
