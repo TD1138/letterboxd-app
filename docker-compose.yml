@@ -14,9 +14,9 @@ services:
       retries: 12
   web:
     build: ./django_app
-    command: python manage.py runserver 0.0.0.0:8000
+    command: python manage.py runserver 0.0.0.0:8765
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8765:8765"
     environment:
       POSTGRES_HOST: db
       POSTGRES_DB: letterboxd
