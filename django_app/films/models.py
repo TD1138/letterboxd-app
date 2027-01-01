@@ -79,6 +79,43 @@ class YearCompletion(models.Model):
     letterboxd_watch_count_watched_percent = models.FloatField(null=True)
 
 
+class PersonCompletion(models.Model):
+    role = models.CharField(max_length=10)
+    source_person_id = models.BigIntegerField()
+    name = models.TextField()
+    total_films = models.IntegerField(null=True)
+    films_watched = models.IntegerField(null=True)
+    percent_watched = models.FloatField(null=True)
+    films_rated = models.IntegerField(null=True)
+    percent_rated = models.FloatField(null=True)
+    personal_rating_mean = models.FloatField(null=True)
+    letterboxd_rating_mean = models.FloatField(null=True)
+    letterboxd_watch_count = models.BigIntegerField(null=True)
+    letterboxd_watches_per_film = models.FloatField(null=True)
+    top_five_rating = models.FloatField(null=True)
+    has_portrait = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['role', 'source_person_id'], name='unique_person_completion_role')]
+
+
+class PersonFilmSnapshot(models.Model):
+    person = models.ForeignKey(PersonCompletion, on_delete=models.CASCADE, related_name='film_rows')
+    film = models.ForeignKey(Film, on_delete=models.PROTECT, related_name='person_snapshot_rows')
+    watched = models.BooleanField(null=True)
+    rated = models.BooleanField(null=True)
+    letterboxd_rating = models.FloatField(null=True)
+    personal_rating_scaled = models.FloatField(null=True)
+    algo_score = models.FloatField(null=True)
+    film_position = models.FloatField(null=True)
+
+
+class PeopleImportReport(models.Model):
+    created_at = models.DateTimeField(auto_now_add=True)
+    source = models.TextField()
+    details = models.JSONField(default=dict)
+
+
 class FilmSnapshot(models.Model):
     """Read-only presentation snapshot, rebuilt from the legacy database."""
     film_id = models.CharField(max_length=100, primary_key=True)

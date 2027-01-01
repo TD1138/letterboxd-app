@@ -1,7 +1,8 @@
 from django.core.paginator import Paginator
 from django.db.models import Count, F, Q
 from django.shortcuts import get_object_or_404, render
-from .models import DiaryEntry, Film, FilmSnapshot, ImportAudit, PersonalRanking, RankingOverride, YearCompletion
+from django.http import Http404
+from .models import DiaryEntry, Film, FilmSnapshot, ImportAudit, PeopleImportReport, PersonCompletion, PersonalRanking, RankingOverride, YearCompletion
 
 
 def watchlist(request):
@@ -33,7 +34,8 @@ def audit(request):
     page = Paginator(missing, 50).get_page(request.GET.get('page'))
     return render(request, 'films/audit.html', {'counts': counts, 'page': page, 'types': types,
         'latest': ImportAudit.objects.order_by('-created_at', '-id').first(),
-        'last_success': ImportAudit.objects.filter(successful=True).order_by('-created_at', '-id').first()})
+        'last_success': ImportAudit.objects.filter(successful=True).order_by('-created_at', '-id').first(),
+        'people_report': PeopleImportReport.objects.order_by('-created_at', '-id').first()})
 
 
 def diary(request):
@@ -79,3 +81,40 @@ def year_detail(request, year):
     params = request.GET.copy()
     params.pop('page', None)
     return render(request, 'films/year_detail.html', {'summary': summary, 'page': Paginator(entries, 50).get_page(request.GET.get('page')), 'status': status, 'page_query': params.urlencode()})
+
+
+def people(request, role):
+    if role not in ('actor', 'director'):
+        raise Http404
+    entries = PersonCompletion.objects.filter(role=role)
+    query = request.GET.get('q', '').strip()
+    if query:
+        entries = entries.filter(name__icontains=query)
+    allowed = {'total': F('total_films').desc(nulls_last=True), 'watched': F('films_watched').desc(nulls_last=True),
+        'completion': F('percent_watched').desc(nulls_last=True), 'rating': F('personal_rating_mean').desc(nulls_last=True),
+        'name': F('name').asc()}
+    sort = request.GET.get('sort', 'total')
+    if sort not in allowed:
+        sort = 'total'
+    page = Paginator(entries.order_by(allowed[sort], 'name', 'source_person_id'), 48).get_page(request.GET.get('page'))
+    params = request.GET.copy()
+    params.pop('page', None)
+    return render(request, 'films/people.html', {'role': role, 'page': page, 'query': query, 'sort': sort, 'page_query': params.urlencode()})
+
+
+def person_detail(request, role, person_id):
+    if role not in ('actor', 'director'):
+        raise Http404
+    person = get_object_or_404(PersonCompletion, role=role, source_person_id=person_id)
+    entries = person.film_rows.select_related('film').order_by(F('personal_rating_scaled').desc(nulls_last=True), F('algo_score').desc(nulls_last=True), 'film__title', 'id')
+    status = request.GET.get('status', 'all')
+    if status == 'rated':
+        entries = entries.filter(personal_rating_scaled__isnull=False)
+    elif status == 'unrated':
+        entries = entries.filter(personal_rating_scaled__isnull=True)
+    else:
+        status = 'all'
+    page = Paginator(entries, 50).get_page(request.GET.get('page'))
+    params = request.GET.copy()
+    params.pop('page', None)
+    return render(request, 'films/person_detail.html', {'person': person, 'page': page, 'status': status, 'page_query': params.urlencode()})

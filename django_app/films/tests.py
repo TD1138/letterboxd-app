@@ -5,7 +5,7 @@ from pathlib import Path
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
-from .models import DiaryEntry, DiaryIdentifier, Film, FilmSnapshot, ImportAudit, PersonalRanking, RankingOverride, YearCompletion
+from .models import DiaryEntry, DiaryIdentifier, Film, FilmSnapshot, ImportAudit, PeopleImportReport, PersonCompletion, PersonFilmSnapshot, PersonalRanking, RankingOverride, YearCompletion
 from .management.commands.import_film_snapshot import poster_name
 
 
@@ -132,3 +132,42 @@ class YearCompletionTests(TestCase):
             with self.assertRaises(CommandError):
                 call_command('import_year_completion', source=self.make_source(directory, duplicate=True), verbosity=0)
         self.assertTrue(YearCompletion.objects.filter(pk=1999).exists())
+
+
+class PeopleCompletionTests(TestCase):
+    def make_source(self, directory, missing=False):
+        path = Path(directory) / 'people.db'
+        with closing(sqlite3.connect(path)) as conn:
+            for role in ('actor', 'director'):
+                conn.execute(f'CREATE TABLE precomputed_{role}_completion (PERSON_ID INTEGER, {role.upper()}_NAME TEXT, TOTAL_FILMS INTEGER, FILMS_WATCHED INTEGER, PERCENT_WATCHED REAL, FILMS_RATED INTEGER, PERCENT_RATED REAL, MY_RATING_MEAN REAL, LETTERBOXD_RATING_MEAN REAL, LETTERBOXD_WATCH_COUNT INTEGER, LETTERBOXD_WATCHES_PER_FILM REAL, TOP_FIVE_RATING REAL)')
+                conn.execute(f'CREATE TABLE precomputed_{role}_film_level (PERSON_ID INTEGER, FILM_ID TEXT, WATCHED INTEGER, RATED INTEGER, FILM_RATING REAL, FILM_RATING_SCALED REAL, ALGO_SCORE REAL, FILM_POSITION REAL)')
+                conn.execute(f'INSERT INTO precomputed_{role}_completion VALUES (1, ?, 2, 1, 0.5, 1, 0.5, 4, 3.5, 100, 50, 4)', (role.title(),))
+                film_id = 'missing' if missing else 'f_1'
+                conn.execute(f'INSERT INTO precomputed_{role}_film_level VALUES (1, ?, 1, 1, 3.5, 4, 3, 10)', (film_id,))
+                conn.execute(f'INSERT INTO precomputed_{role}_film_level VALUES (1, ?, 1, 1, 3.5, 4, 3, 10)', (film_id,))
+                conn.execute(f'INSERT INTO precomputed_{role}_film_level VALUES (2, ?, 0, 0, 3.5, NULL, 3, NULL)', (film_id,))
+            conn.commit()
+        return str(path)
+
+    def test_import_people_preserves_rows_and_reports_scope(self):
+        Film.objects.create(legacy_id='f_1', title='Example', letterboxd_url='https://boxd.it/1')
+        with tempfile.TemporaryDirectory() as directory:
+            source = self.make_source(directory)
+            call_command('import_people_completion', source=source, verbosity=0)
+            call_command('import_people_completion', source=source, verbosity=0)
+        self.assertEqual(PersonCompletion.objects.count(), 2)
+        self.assertEqual(PersonFilmSnapshot.objects.count(), 4)
+        report = PeopleImportReport.objects.latest('id')
+        self.assertEqual(report.details['actor']['outside_summary'], 1)
+        self.assertEqual(report.details['actor']['duplicate_person_film_pairs'], 1)
+        self.assertContains(self.client.get('/people/actor/', {'q': 'Actor'}), 'Actor')
+        self.assertContains(self.client.get('/people/actor/1/', {'status': 'rated'}), 'Example', count=2)
+        self.assertNotContains(self.client.get('/people/actor/1/', {'status': 'unrated'}), 'Example')
+        self.assertEqual(self.client.get('/people/producer/').status_code, 404)
+
+    def test_unknown_film_preserves_previous_people(self):
+        PersonCompletion.objects.create(role='actor', source_person_id=42, name='Existing')
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(CommandError):
+                call_command('import_people_completion', source=self.make_source(directory, missing=True), verbosity=0)
+        self.assertTrue(PersonCompletion.objects.filter(name='Existing').exists())

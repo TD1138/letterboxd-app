@@ -17,4 +17,5 @@ else:
 STATIC_URL = 'static/'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 POSTER_ROOT = os.environ.get('POSTER_ROOT', str(BASE_DIR.parent / 'db' / 'posters'))
+PORTRAIT_ROOT = os.environ.get('PORTRAIT_ROOT', str(Path(POSTER_ROOT).parent / 'portraits'))
 LEGACY_DB_PATH = os.environ.get('LEGACY_DB_PATH', str(BASE_DIR.parent / 'db' / 'lb-film-local.db'))
