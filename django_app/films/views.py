@@ -1,7 +1,7 @@
 from django.core.paginator import Paginator
 from django.db.models import Count, F, Q
-from django.shortcuts import render
-from .models import DiaryEntry, Film, FilmSnapshot, ImportAudit, PersonalRanking, RankingOverride
+from django.shortcuts import get_object_or_404, render
+from .models import DiaryEntry, Film, FilmSnapshot, ImportAudit, PersonalRanking, RankingOverride, YearCompletion
 
 
 def watchlist(request):
@@ -54,3 +54,28 @@ def rankings(request):
     params = request.GET.copy()
     params.pop('page', None)
     return render(request, 'films/rankings.html', {'page': Paginator(entries, 50).get_page(request.GET.get('page')), 'query': query, 'page_query': params.urlencode(), 'overrides': RankingOverride.objects.select_related('film').order_by('film__title')})
+
+
+def years(request):
+    allowed = {'year': F('year').desc(), 'watched': F('films_watched').desc(nulls_last=True),
+               'completion': F('percent_watched').desc(nulls_last=True), 'total': F('total_films').desc(nulls_last=True),
+               'rating': F('personal_rating_mean').desc(nulls_last=True)}
+    sort = request.GET.get('sort', 'year')
+    if sort not in allowed:
+        sort = 'year'
+    return render(request, 'films/years.html', {'years': YearCompletion.objects.order_by(allowed[sort], '-year'), 'sort': sort})
+
+
+def year_detail(request, year):
+    summary = get_object_or_404(YearCompletion, year=year)
+    entries = FilmSnapshot.objects.filter(year=year).select_related('canonical_film', 'canonical_film__personal_ranking', 'canonical_film__personal_rating').order_by('title', 'film_id')
+    status = request.GET.get('status', 'all')
+    if status == 'watched':
+        entries = entries.filter(seen=True)
+    elif status == 'watchlist':
+        entries = entries.filter(on_watchlist=True)
+    else:
+        status = 'all'
+    params = request.GET.copy()
+    params.pop('page', None)
+    return render(request, 'films/year_detail.html', {'summary': summary, 'page': Paginator(entries, 50).get_page(request.GET.get('page')), 'status': status, 'page_query': params.urlencode()})

@@ -62,6 +62,23 @@ class RankingOverride(models.Model):
     source_created_at = models.TextField(blank=True)
 
 
+class YearCompletion(models.Model):
+    """Legacy precomputed year aggregates; refreshed as a single snapshot."""
+    year = models.IntegerField(primary_key=True)
+    total_films = models.IntegerField(null=True)
+    films_watched = models.IntegerField(null=True)
+    percent_watched = models.FloatField(null=True)
+    films_rated = models.IntegerField(null=True)
+    percent_rated = models.FloatField(null=True)
+    percent_watches_rated = models.FloatField(null=True)
+    letterboxd_rating_mean = models.FloatField(null=True)
+    personal_rating_mean = models.FloatField(null=True)
+    letterboxd_watch_count = models.FloatField(null=True)
+    letterboxd_watches_per_film = models.FloatField(null=True)
+    letterboxd_watch_count_watched = models.FloatField(null=True)
+    letterboxd_watch_count_watched_percent = models.FloatField(null=True)
+
+
 class FilmSnapshot(models.Model):
     """Read-only presentation snapshot, rebuilt from the legacy database."""
     film_id = models.CharField(max_length=100, primary_key=True)

@@ -5,7 +5,7 @@ from pathlib import Path
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
-from .models import DiaryEntry, DiaryIdentifier, Film, FilmSnapshot, ImportAudit, PersonalRanking, RankingOverride
+from .models import DiaryEntry, DiaryIdentifier, Film, FilmSnapshot, ImportAudit, PersonalRanking, RankingOverride, YearCompletion
 from .management.commands.import_film_snapshot import poster_name
 
 
@@ -99,3 +99,36 @@ class PersonalDataTests(TestCase):
             with self.assertRaises(CommandError):
                 call_command('import_personal_data', source=source, verbosity=0)
         self.assertEqual(PersonalRanking.objects.get().position, 5)
+
+
+class YearCompletionTests(TestCase):
+    def make_source(self, directory, duplicate=False):
+        path = Path(directory) / 'years.db'
+        with closing(sqlite3.connect(path)) as conn:
+            conn.execute('CREATE TABLE precomputed_year_completion (FILM_YEAR INTEGER, TOTAL_FILMS INTEGER, FILMS_WATCHED INTEGER, PERCENT_WATCHED REAL, FILMS_RATED INTEGER, PERCENT_RATED REAL, PERCENT_WATCHES_RATED REAL, LETTERBOXD_RATING_MEAN REAL, MY_RATING_MEAN REAL, LETTERBOXD_WATCH_COUNT REAL, LETTERBOXD_WATCHES_PER_FILM REAL, LETTERBOXD_WATCH_COUNT_WATCHED REAL, LETTERBOXD_WATCH_COUNT_WATCHED_PERCENT REAL)')
+            conn.execute('INSERT INTO precomputed_year_completion VALUES (2020, 2, 1, 0.5, 1, 0.5, 1, 3.5, 4, 1000, 500, 800, 0.8)')
+            if duplicate:
+                conn.execute('INSERT INTO precomputed_year_completion SELECT * FROM precomputed_year_completion')
+            conn.commit()
+        return str(path)
+
+    def test_import_and_year_detail(self):
+        film = Film.objects.create(legacy_id='f_1', title='Example', year=2020, letterboxd_url='https://boxd.it/1')
+        FilmSnapshot.objects.create(film_id='f_1', canonical_film=film, title='Example', year=2020, letterboxd_url=film.letterboxd_url, seen=True)
+        with tempfile.TemporaryDirectory() as directory:
+            source = self.make_source(directory)
+            call_command('import_year_completion', source=source, verbosity=0)
+            call_command('import_year_completion', source=source, verbosity=0)
+        self.assertEqual(YearCompletion.objects.count(), 1)
+        self.assertContains(self.client.get('/years/'), '50%')
+        response = self.client.get('/years/2020/', {'status': 'watched'})
+        self.assertContains(response, 'Example')
+        self.assertContains(response, 'target="_blank" rel="noopener noreferrer"')
+        self.assertNotContains(self.client.get('/years/2020/', {'status': 'watchlist'}), 'Example')
+
+    def test_bad_snapshot_keeps_existing_years(self):
+        YearCompletion.objects.create(year=1999)
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(CommandError):
+                call_command('import_year_completion', source=self.make_source(directory, duplicate=True), verbosity=0)
+        self.assertTrue(YearCompletion.objects.filter(pk=1999).exists())

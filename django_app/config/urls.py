@@ -8,5 +8,7 @@ urlpatterns = [
     path('audit/', views.audit, name='audit'),
     path('diary/', views.diary, name='diary'),
     path('rankings/', views.rankings, name='rankings'),
+    path('years/', views.years, name='years'),
+    path('years/<int:year>/', views.year_detail, name='year_detail'),
     path('posters/<path:path>', serve, {'document_root': settings.POSTER_ROOT}, name='poster'),
 ]
