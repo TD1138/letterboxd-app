@@ -4,8 +4,8 @@ from contextlib import closing
 from pathlib import Path
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.test import TestCase
-from .models import DiaryEntry, DiaryIdentifier, Film, FilmSnapshot, ImportAudit, ModelExplanation, PeopleImportReport, PersonCompletion, PersonFilmSnapshot, PersonalRanking, RankingOverride, YearCompletion
+from django.test import Client, TestCase
+from .models import DiaryEntry, DiaryIdentifier, Film, FilmSnapshot, ImportAudit, ModelExplanation, PeopleImportReport, PersonCompletion, PersonFilmSnapshot, PersonalRanking, RankingOverride, RankingProposal, YearCompletion
 from .management.commands.import_film_snapshot import poster_name
 
 
@@ -86,7 +86,8 @@ class PersonalDataTests(TestCase):
         return str(path)
 
     def test_repeat_watches_and_proposal_are_imported_separately(self):
-        Film.objects.create(legacy_id='f_1', title='Example')
+        film = Film.objects.create(legacy_id='f_1', title='Example')
+        RankingProposal.objects.create(film=film, proposed_position=4)
         with tempfile.TemporaryDirectory() as directory:
             source = self.make_source(directory)
             call_command('import_personal_data', source=source, verbosity=0)
@@ -95,6 +96,7 @@ class PersonalDataTests(TestCase):
         self.assertEqual(DiaryIdentifier.objects.count(), 2)
         self.assertEqual(PersonalRanking.objects.get().position, 5)
         self.assertEqual(RankingOverride.objects.get().proposed_position, 3)
+        self.assertEqual(RankingProposal.objects.get().proposed_position, 4)
         self.assertContains(self.client.get('/diary/'), 'Rewatch')
         self.assertContains(self.client.get('/rankings/'), 'Position 3')
 
@@ -211,3 +213,31 @@ class ModelExplanationTests(TestCase):
             with self.assertRaises(CommandError):
                 call_command('import_model_explanations', source=self.make_source(directory, duplicate=True), verbosity=0)
         self.assertEqual(ModelExplanation.objects.get(film=film).base_value, 42)
+
+
+class RankingProposalTests(TestCase):
+    def setUp(self):
+        self.film = Film.objects.create(legacy_id='candidate', title='Candidate', in_snapshot=True)
+        DiaryEntry.objects.create(film=self.film, source_row=1, rating=None)
+        other = Film.objects.create(legacy_id='ranked', title='Ranked')
+        PersonalRanking.objects.create(film=other, position=1)
+
+    def test_preview_save_remove_and_validation(self):
+        self.assertContains(self.client.get('/rankings/queue/'), 'Candidate')
+        response = self.client.get(f'/rankings/place/{self.film.id}/', {'position': '1'})
+        self.assertContains(response, 'Ranked')
+        self.assertContains(response, 'Candidate')
+        self.client.post(f'/rankings/place/{self.film.id}/', {'position': '3'})
+        self.assertFalse(RankingProposal.objects.exists())
+        response = self.client.post(f'/rankings/place/{self.film.id}/', {'position': '1'})
+        self.assertRedirects(response, '/rankings/')
+        self.assertEqual(RankingProposal.objects.get(film=self.film).proposed_position, 1)
+        self.assertEqual(PersonalRanking.objects.get().position, 1)
+        self.assertNotContains(self.client.get('/rankings/queue/'), 'Candidate')
+        self.assertEqual(self.client.get(f'/rankings/proposals/{self.film.id}/delete/').status_code, 405)
+        self.client.post(f'/rankings/proposals/{self.film.id}/delete/')
+        self.assertFalse(RankingProposal.objects.exists())
+
+    def test_csrf_is_required_for_saving(self):
+        response = Client(enforce_csrf_checks=True).post(f'/rankings/place/{self.film.id}/', {'position': '1'})
+        self.assertEqual(response.status_code, 403)

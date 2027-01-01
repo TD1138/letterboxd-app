@@ -1,9 +1,10 @@
 import re
 from django.core.paginator import Paginator
-from django.db.models import Count, F, Q
-from django.shortcuts import get_object_or_404, render
+from django.db.models import Count, F, Max, Q
+from django.shortcuts import get_object_or_404, redirect, render
 from django.http import Http404
-from .models import DiaryEntry, Film, FilmSnapshot, ImportAudit, PeopleImportReport, PersonCompletion, PersonalRanking, RankingOverride, YearCompletion
+from django.views.decorators.http import require_POST, require_http_methods
+from .models import DiaryEntry, Film, FilmSnapshot, ImportAudit, PeopleImportReport, PersonCompletion, PersonalRanking, RankingOverride, RankingProposal, YearCompletion
 
 
 def watchlist(request):
@@ -102,7 +103,52 @@ def rankings(request):
         entries = entries.filter(film__title__icontains=query)
     params = request.GET.copy()
     params.pop('page', None)
-    return render(request, 'films/rankings.html', {'page': Paginator(entries, 50).get_page(request.GET.get('page')), 'query': query, 'page_query': params.urlencode(), 'overrides': RankingOverride.objects.select_related('film').order_by('film__title')})
+    return render(request, 'films/rankings.html', {'page': Paginator(entries, 50).get_page(request.GET.get('page')), 'query': query, 'page_query': params.urlencode(), 'overrides': RankingOverride.objects.select_related('film').order_by('film__title'), 'proposals': RankingProposal.objects.select_related('film').order_by('proposed_position', 'film__title')})
+
+
+def ranking_queue(request):
+    entries = (Film.objects.filter(active=True, in_snapshot=True, diary_entries__rating__isnull=True,
+                diary_entries__isnull=False, ranking_override__isnull=True, ranking_proposal__isnull=True)
+        .annotate(last_unrated_watch=Max('diary_entries__watch_date', filter=Q(diary_entries__rating__isnull=True)))
+        .select_related('snapshot', 'personal_ranking').order_by(F('last_unrated_watch').desc(nulls_last=True), 'title', 'id'))
+    page = Paginator(entries, 50).get_page(request.GET.get('page'))
+    return render(request, 'films/ranking_queue.html', {'page': page})
+
+
+@require_http_methods(['GET', 'POST'])
+def ranking_place(request, film_id):
+    film = get_object_or_404(Film.objects.select_related('snapshot', 'personal_ranking', 'ranking_proposal'), pk=film_id, active=True, in_snapshot=True)
+    if not film.diary_entries.filter(rating__isnull=True).exists():
+        raise Http404('No unrated diary entry for this film.')
+    maximum = PersonalRanking.objects.aggregate(value=Max('position'))['value'] or 0
+    if not maximum:
+        return render(request, 'films/ranking_place.html', {'film': film, 'error': 'Import the Letterboxd ranking before making a proposal.'})
+    raw_position = request.POST.get('position', '') if request.method == 'POST' else request.GET.get('position', '')
+    error = ''
+    position = None
+    if raw_position:
+        if not raw_position.isascii() or not raw_position.isdecimal() or len(raw_position) > 9 or not 1 <= int(raw_position) <= maximum + 1:
+            error = f'Choose a position from 1 to {maximum + 1}.'
+        else:
+            position = int(raw_position)
+    if request.method == 'POST' and position is None and not error:
+        error = 'Choose a position first.'
+    if request.method == 'POST' and position is not None:
+        RankingProposal.objects.update_or_create(film=film, defaults={'proposed_position': position})
+        return redirect('rankings')
+    above, below = [], []
+    if position is not None:
+        ranked = PersonalRanking.objects.select_related('film', 'film__personal_rating').filter(position__isnull=False).exclude(film=film)
+        above = list(reversed(list(ranked.filter(position__lt=position).order_by('-position', 'film__title')[:5])))
+        below = list(ranked.filter(position__gte=position).order_by('position', 'film__title')[:5])
+    return render(request, 'films/ranking_place.html', {'film': film, 'position': position, 'maximum': maximum + 1, 'error': error, 'above': above, 'below': below})
+
+
+@require_POST
+def delete_ranking_proposal(request, film_id):
+    proposal = get_object_or_404(RankingProposal, film_id=film_id)
+    proposal.delete()
+    return redirect('rankings')
 
 
 def years(request):

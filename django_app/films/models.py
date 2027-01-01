@@ -62,6 +62,13 @@ class RankingOverride(models.Model):
     source_created_at = models.TextField(blank=True)
 
 
+class RankingProposal(models.Model):
+    """A Django-local proposal; separate from imported Letterboxd and legacy data."""
+    film = models.OneToOneField(Film, on_delete=models.PROTECT, related_name='ranking_proposal')
+    proposed_position = models.PositiveIntegerField()
+    updated_at = models.DateTimeField(auto_now=True)
+
+
 class ModelExplanation(models.Model):
     """Imported SHAP values; prediction is the model's offset from Letterboxd."""
     film = models.OneToOneField(Film, on_delete=models.PROTECT, related_name='model_explanation')
