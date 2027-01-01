@@ -12,6 +12,8 @@ creds/
 
 # py cache files
 *.pyc
+__pycache__/
+django_app/*.sqlite3
 
 # tmp folder
 tmp/
