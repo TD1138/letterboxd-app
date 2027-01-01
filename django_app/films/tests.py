@@ -5,7 +5,7 @@ from pathlib import Path
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
-from .models import DiaryEntry, DiaryIdentifier, Film, FilmSnapshot, ImportAudit, PeopleImportReport, PersonCompletion, PersonFilmSnapshot, PersonalRanking, RankingOverride, YearCompletion
+from .models import DiaryEntry, DiaryIdentifier, Film, FilmSnapshot, ImportAudit, ModelExplanation, PeopleImportReport, PersonCompletion, PersonFilmSnapshot, PersonalRanking, RankingOverride, YearCompletion
 from .management.commands.import_film_snapshot import poster_name
 
 
@@ -178,3 +178,36 @@ class PeopleCompletionTests(TestCase):
             with self.assertRaises(CommandError):
                 call_command('import_people_completion', source=self.make_source(directory, missing=True), verbosity=0)
         self.assertTrue(PersonCompletion.objects.filter(name='Existing').exists())
+
+
+class ModelExplanationTests(TestCase):
+    def make_source(self, directory, duplicate=False):
+        path = Path(directory) / 'shap.db'
+        with closing(sqlite3.connect(path)) as conn:
+            conn.execute('CREATE TABLE FILM_SHAP_VALUES (FILM_ID TEXT, BASE_VALUE REAL, DRAMA REAL, HORROR REAL, PREDICTION REAL)')
+            conn.execute("INSERT INTO FILM_SHAP_VALUES VALUES ('f_1', 0.1, 0.3, -0.2, 0.2)")
+            if duplicate:
+                conn.execute('INSERT INTO FILM_SHAP_VALUES SELECT * FROM FILM_SHAP_VALUES')
+            conn.commit()
+        return str(path)
+
+    def test_import_and_display_explanation(self):
+        film = Film.objects.create(legacy_id='f_1', title='Example')
+        FilmSnapshot.objects.create(film_id='f_1', canonical_film=film, title='Example', on_watchlist=True)
+        with tempfile.TemporaryDirectory() as directory:
+            source = self.make_source(directory)
+            call_command('import_model_explanations', source=source, verbosity=0)
+            call_command('import_model_explanations', source=source, verbosity=0)
+        self.assertEqual(ModelExplanation.objects.count(), 1)
+        response = self.client.get(f'/films/{film.id}/')
+        self.assertContains(response, 'DRAMA')
+        self.assertContains(response, 'Lowers prediction')
+        self.assertContains(self.client.get('/'), f'/films/{film.id}/')
+
+    def test_duplicate_import_rolls_back(self):
+        film = Film.objects.create(legacy_id='f_1', title='Example')
+        ModelExplanation.objects.create(film=film, base_value=42)
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(CommandError):
+                call_command('import_model_explanations', source=self.make_source(directory, duplicate=True), verbosity=0)
+        self.assertEqual(ModelExplanation.objects.get(film=film).base_value, 42)

@@ -165,3 +165,12 @@ def person_detail(request, role, person_id):
     params = request.GET.copy()
     params.pop('page', None)
     return render(request, 'films/person_detail.html', {'person': person, 'page': page, 'status': status, 'page_query': params.urlencode()})
+
+
+def film_detail(request, film_id):
+    film = get_object_or_404(Film.objects.select_related('snapshot', 'model_explanation', 'personal_rating', 'personal_ranking'), pk=film_id)
+    explanation = getattr(film, 'model_explanation', None)
+    contributions = []
+    if explanation:
+        contributions = sorted(explanation.contributions.items(), key=lambda item: abs(item[1]), reverse=True)
+    return render(request, 'films/film_detail.html', {'film': film, 'explanation': explanation, 'contributions': contributions})

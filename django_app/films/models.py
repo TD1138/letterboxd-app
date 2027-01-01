@@ -62,6 +62,14 @@ class RankingOverride(models.Model):
     source_created_at = models.TextField(blank=True)
 
 
+class ModelExplanation(models.Model):
+    """Imported SHAP values; prediction is the model's offset from Letterboxd."""
+    film = models.OneToOneField(Film, on_delete=models.PROTECT, related_name='model_explanation')
+    base_value = models.FloatField(null=True)
+    prediction = models.FloatField(null=True)
+    contributions = models.JSONField(default=dict)
+
+
 class YearCompletion(models.Model):
     """Legacy precomputed year aggregates; refreshed as a single snapshot."""
     year = models.IntegerField(primary_key=True)
