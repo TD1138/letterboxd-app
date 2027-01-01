@@ -30,6 +30,9 @@ class SnapshotTests(TestCase):
             conn.execute("INSERT INTO WATCHLIST VALUES ('f_A')")
             conn.execute("INSERT INTO PRIORITY_WATCHLIST VALUES ('f_1')")
             conn.execute("INSERT INTO precomputed_all_films VALUES ('f_1','Example','https://letterboxd.com/film/example/',2020,100,'Drama','',4.2,3.8,100,0,1)")
+            for column, kind in [('RATED', 'INTEGER'), ('RELEASED', 'INTEGER'), ('STREAMING', 'TEXT'), ('FILM_RATING_SCALED', 'REAL'), ('FILM_RELEASE_DATE', 'TEXT'), ('LIKES_PER_WATCH', 'REAL'), ('FANS_PER_WATCH', 'REAL'), ('MY_RATING_VS_LB', 'REAL'), ('ALGO_SCORE_VS_LB', 'REAL')]:
+                conn.execute(f'ALTER TABLE precomputed_all_films ADD COLUMN {column} {kind}')
+            conn.execute("UPDATE precomputed_all_films SET RATED=0, RELEASED=1, STREAMING='Yes', STREAMING_SERVICES='Netflix, Amazon Prime Video'")
             if duplicate:
                 conn.execute('INSERT INTO precomputed_all_films SELECT * FROM precomputed_all_films')
             conn.execute("INSERT INTO WATCHLIST VALUES ('f_1')")
@@ -48,6 +51,10 @@ class SnapshotTests(TestCase):
         self.assertNotContains(self.client.get('/', {'q': 'Comedy'}), 'Example')
         self.assertContains(self.client.get('/audit/'), 'Missing TV')
         self.assertContains(self.client.get('/audit/'), 'tv: 1')
+        self.assertContains(self.client.get('/', {'genre': 'Drama', 'service': 'Netflix', 'released': 'yes'}), 'Example')
+        self.assertNotContains(self.client.get('/', {'genre': 'Drama', 'service': 'Prime'}), 'Example')
+        self.assertNotContains(self.client.get('/', {'rated': 'yes'}), 'Example')
+        self.assertNotContains(self.client.get('/', {'runtime': '90'}), 'Example')
 
     def test_invalid_source_preserves_existing_snapshot(self):
         FilmSnapshot.objects.create(film_id='existing', title='Existing')

@@ -1,3 +1,4 @@
+import re
 from django.core.paginator import Paginator
 from django.db.models import Count, F, Q
 from django.shortcuts import get_object_or_404, render
@@ -6,21 +7,67 @@ from .models import DiaryEntry, Film, FilmSnapshot, ImportAudit, PeopleImportRep
 
 
 def watchlist(request):
-    films = FilmSnapshot.objects.filter(on_watchlist=True).select_related('canonical_film')
+    films = FilmSnapshot.objects.select_related('canonical_film')
+    scope = request.GET.get('scope', 'watchlist')
+    if scope not in ('watchlist', 'other', 'all'):
+        scope = 'watchlist'
+    if scope != 'all':
+        films = films.filter(on_watchlist=scope == 'watchlist')
     query = request.GET.get('q', '').strip()
     if query:
         films = films.filter(Q(title__icontains=query) | Q(genre__icontains=query))
     if request.GET.get('priority') == '1':
         films = films.filter(priority=True)
+    filters = {}
+    for name, field in [('seen', 'seen'), ('rated', 'rated'), ('released', 'released'), ('streaming', 'streaming_available')]:
+        value = request.GET.get(name, '')
+        filters[name] = value if value in ('yes', 'no') else ''
+        if filters[name]:
+            films = films.filter(**{field: filters[name] == 'yes'})
+    genre = request.GET.get('genre', '').strip()
+    service = request.GET.get('service', '').strip()
+    if genre:
+        films = films.filter(genre__iregex=r'(^|/)\s*' + re.escape(genre) + r'\s*(/|$)')
+    if service:
+        films = films.filter(streaming__iregex=r'(^|,)\s*' + re.escape(service) + r'\s*(,|$)')
+    max_runtime = request.GET.get('runtime', '')
+    if max_runtime not in ('90', '100', '120', '180'):
+        max_runtime = ''
+    if max_runtime:
+        films = films.filter(runtime__lte=int(max_runtime))
+    year_from, year_to = request.GET.get('year_from', '').strip(), request.GET.get('year_to', '').strip()
+    if year_from.isdigit() and len(year_from) <= 4:
+        films = films.filter(year__gte=int(year_from))
+    else:
+        year_from = ''
+    if year_to.isdigit() and len(year_to) <= 4:
+        films = films.filter(year__lte=int(year_to))
+    else:
+        year_to = ''
     sort = request.GET.get('sort', 'score')
-    sorts = {'score': F('algo_score').desc(nulls_last=True), 'title': F('title').asc(),
-             'year': F('year').desc(nulls_last=True), 'rating': F('letterboxd_rating').desc(nulls_last=True)}
+    sorts = {'score': ('algo_score', True), 'title': ('title', False), 'year': ('year', True),
+        'rating': ('letterboxd_rating', True), 'my_rating': ('personal_rating_scaled', True),
+        'watches': ('watch_count', True), 'likes': ('likes_per_watch', True), 'fans': ('fans_per_watch', True),
+        'my_vs_lb': ('personal_vs_letterboxd', True), 'algo_vs_lb': ('algo_vs_letterboxd', True),
+        'release_date': ('release_date', True)}
     if sort not in sorts:
         sort = 'score'
-    page = Paginator(films.order_by(sorts[sort], 'film_id'), 48).get_page(request.GET.get('page'))
+    sort_field, descending = sorts[sort]
+    if request.GET.get('reverse') == '1':
+        descending = not descending
+    order = F(sort_field).desc(nulls_last=True) if descending else F(sort_field).asc(nulls_last=True)
+    page = Paginator(films.order_by(order, 'film_id'), 48).get_page(request.GET.get('page'))
     params = request.GET.copy()
     params.pop('page', None)
-    return render(request, 'films/watchlist.html', {'page': page, 'query': query, 'sort': sort, 'priority': request.GET.get('priority') == '1', 'page_query': params.urlencode()})
+    values = FilmSnapshot.objects.order_by().values_list('genre', 'streaming').distinct()
+    genres, services = set(), set()
+    for genres_text, services_text in values:
+        genres.update(part.strip() for part in genres_text.split('/') if part.strip())
+        services.update(part.strip() for part in services_text.split(',') if part.strip() and part.strip().lower() not in ('none', 'rental'))
+    return render(request, 'films/watchlist.html', {'page': page, 'query': query, 'sort': sort,
+        'scope': scope, 'filters': filters, 'genre': genre, 'service': service, 'genres': sorted(genres),
+        'services': sorted(services), 'runtime': max_runtime, 'year_from': year_from, 'year_to': year_to,
+        'reverse': request.GET.get('reverse') == '1', 'priority': request.GET.get('priority') == '1', 'page_query': params.urlencode()})
 
 
 def audit(request):

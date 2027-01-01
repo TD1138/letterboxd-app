@@ -86,6 +86,10 @@ class Command(BaseCommand):
                 letterboxd_url=r['LETTERBOXD_URL'] or '', year=r['FILM_YEAR'], runtime=r['FILM_RUNTIME'],
                 genre=r['ALL_FILM_GENRES'] or '', streaming=r['STREAMING_SERVICES'] or '', algo_score=r['ALGO_SCORE'],
                 letterboxd_rating=r['FILM_RATING'], watch_count=r['FILM_WATCH_COUNT'], seen=bool(r['SEEN']),
+                rated=None if r['RATED'] is None else bool(r['RATED']), released=None if r['RELEASED'] is None else bool(r['RELEASED']),
+                streaming_available={'Yes': True, 'No': False}.get(r['STREAMING']), personal_rating_scaled=r['FILM_RATING_SCALED'],
+                release_date=r['FILM_RELEASE_DATE'] or '', likes_per_watch=r['LIKES_PER_WATCH'], fans_per_watch=r['FANS_PER_WATCH'],
+                personal_vs_letterboxd=r['MY_RATING_VS_LB'], algo_vs_letterboxd=r['ALGO_SCORE_VS_LB'],
                 priority=k in priority, on_watchlist=k in watchlist) for k, r in snapshots.items()], batch_size=500)
             ImportAudit.objects.create(source=str(source), details=details, successful=True)
         self.stdout.write(self.style.SUCCESS(f'Imported {len(ids)} films and {len(snapshots)} snapshot entries; {len(watchlist - set(snapshots))} watchlist IDs are outside the snapshot.'))
